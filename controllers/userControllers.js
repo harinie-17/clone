@@ -1,25 +1,40 @@
 
+
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const userModel = require('../models/UserSchema');
 
-// REGISTER
-
+// ================= REGISTER =================
 
 const Register = async (req, res) => {
     try {
         const userCred = req.body;
 
-        // Only normal user registration is allowed publicly
+        // Check required fields
+        if (
+            !userCred.name ||
+            !userCred.Age ||
+            !userCred.email ||
+            !userCred.password ||
+            !userCred.height ||
+            !userCred.weight
+        ) {
+            return res.status(400).send({
+                message: "All fields are required"
+            });
+        }
+
+        // Hash password
         const hpass = await bcrypt.hash(userCred.password, 10);
 
+        // Create new user
         const data = await userModel.create({
-            name: userCred.name,
-            Age: userCred.Age,
-            email: userCred.email,
+            name: userCred.name.trim(),
+            Age: Number(userCred.Age),
+            email: userCred.email.trim().toLowerCase(),
             password: hpass,
-            height: userCred.height,
-            weight: userCred.weight,
+            height: Number(userCred.height),
+            weight: Number(userCred.weight),
             role: "user"
         });
 
@@ -28,21 +43,42 @@ const Register = async (req, res) => {
         });
 
     } catch (err) {
-        console.log(err);
+        console.log("REGISTRATION ERROR:", err);
+
+        if (err.code === 11000) {
+            return res.status(409).send({
+                message: "Email already exists. Please use another email."
+            });
+        }
+
+        if (err.name === "ValidationError") {
+            return res.status(400).send({
+                message: err.message
+            });
+        }
+
         res.status(500).send({
-            message: "Registration failed"
+            message: err.message || "Registration failed"
         });
     }
 };
 
 
-// LOGIN
+// ================= LOGIN =================
+
 const Login = async (req, res) => {
     try {
-        let UserCred = req.body;
+        const UserCred = req.body;
 
-        let data = await userModel.findOne({
-            email: UserCred.email
+        if (!UserCred.email || !UserCred.password) {
+            return res.status(400).send({
+                message: "Email and password are required"
+            });
+        }
+
+        // Find user
+        const data = await userModel.findOne({
+            email: UserCred.email.trim().toLowerCase()
         });
 
         if (!data) {
@@ -51,18 +87,25 @@ const Login = async (req, res) => {
             });
         }
 
-        let success = await bcrypt.compare(
+        // Compare password
+        const success = await bcrypt.compare(
             UserCred.password,
             data.password
         );
 
         if (!success) {
             return res.status(401).send({
-                message: "Incorrect Password"
+                message: "Incorrect password"
             });
         }
 
-        let token = jwt.sign(
+        // Check JWT secret
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT_SECRET is not configured");
+        }
+
+        // Generate token
+        const token = jwt.sign(
             {
                 id: data._id,
                 email: data.email,
@@ -77,15 +120,19 @@ const Login = async (req, res) => {
             Token: token
         });
 
-    }
-    catch (err) {
-        console.log(err);
+    } catch (err) {
+        console.log("LOGIN ERROR:", err);
 
         res.status(500).send({
-            message: "Login Failed"
+            message: "Login failed"
         });
     }
 };
 
-// EXPORT
-module.exports = { Login, Register };
+
+// ================= EXPORT =================
+
+module.exports = {
+    Login,
+    Register
+};
