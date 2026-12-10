@@ -1,4 +1,5 @@
 
+
 const express = require('express');
 const router = express.Router();
 
@@ -16,6 +17,21 @@ const {
 
 // Search food
 router.get('/foods/:name', middleware, foods);
+
+// Get all foods
+router.get('/allfoods', middleware, async (req, res) => {
+    try {
+        const foodModel = require('../models/FoodSchema');
+        const data = await foodModel.find();
+
+        res.status(200).send(data);
+    } catch (err) {
+        console.log(err);
+        res.status(500).send({
+            message: "Failed to load foods"
+        });
+    }
+});
 
 // Admin: Add food
 router.post('/addfood', middleware, adminMiddleware, AddNewFood);
